@@ -17,7 +17,7 @@ public class CanliDersController {
     @Autowired private CanliDersRepository depo;
     @Autowired private CurrentUserService kullanici;
 
-    public record DersIstegi(String baslik, String aciklama, String baglanti,
+    public record DersIstegi(String baslik, String aciklama,
                              LocalDateTime baslangicZamani, int sureDakika, boolean premium) {}
 
     @GetMapping
@@ -45,19 +45,21 @@ public class CanliDersController {
     @PostMapping
     public Map<String, Long> ekle(@RequestBody DersIstegi i, HttpServletRequest istek) {
         User ben = kullanici.require(istek);
-        if (ben.getRole() == User.Role.STUDENT) throw new RuntimeException("Sadece öğretmenler ders açabilir.");
-        if (i.baslik() == null || i.baslik().isBlank() || i.baslangicZamani() == null || i.sureDakika() < 1
-                || i.baglanti() == null || !i.baglanti().startsWith("https://")) {
-            throw new RuntimeException("Başlık, tarih, süre ve https:// ile başlayan bağlantı zorunlu.");
+        if (i.baslik() == null || i.baslik().isBlank() || i.sureDakika() < 1) {
+            throw new RuntimeException("Başlık ve süre zorunlu.");
         }
         CanliDers d = new CanliDers();
         d.setOgretmen(ben);
         d.setBaslik(i.baslik().trim());
         d.setAciklama(i.aciklama());
-        d.setBaglanti(i.baglanti().trim());
-        d.setBaslangicZamani(i.baslangicZamani());
+        // Siteye gömülen yayın odası; adı tahmin edilemesin diye rastgele
+        d.setBaglanti("https://vdo.ninja/?room=yks" + UUID.randomUUID().toString().replace("-", "").substring(0, 24) + "&webcam");
+        // Tarih boşsa ders hemen başlar
+        boolean hemen = i.baslangicZamani() == null;
+        d.setBaslangicZamani(hemen ? LocalDateTime.now() : i.baslangicZamani());
+        if (hemen) d.setBaslatilmaZamani(LocalDateTime.now());
         d.setSureDakika(i.sureDakika());
-        d.setPremium(i.premium());
+        d.setPremium(i.premium() && ben.getRole() != User.Role.STUDENT);
         return Map.of("id", depo.save(d).getId());
     }
 
