@@ -1,83 +1,97 @@
 package com.example.deneme1.controller;
 
-import com.example.deneme1.config.CurrentUser;
+import com.example.deneme1.config.RateLimiter;
 import com.example.deneme1.model.User;
-import com.example.deneme1.service.UserService;
+import com.example.deneme1.repository.UserRepository;
+import com.example.deneme1.service.CurrentUserService;
+import com.example.deneme1.service.PasswordResetService;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
     @Autowired
-    private UserService userService;
+    private UserRepository userRepository;
 
     @Autowired
-    private CurrentUser currentUser;
+    private PasswordEncoder passwordEncoder;
 
-    private final HttpSessionSecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+    @Autowired
+    private CurrentUserService currentUser;
 
-    // Kaba kuvvet koruması: e-posta başına [hatalı deneme sayısı, kilit bitiş zamanı (ms)]
-    private final Map<String, long[]> fails = new ConcurrentHashMap<>();
+    @Autowired
+    private PasswordResetService passwordResetService;
+
+    @Autowired
+    private RateLimiter limiter;
+
+    private static final long FIFTEEN_MIN = 15 * 60 * 1000L;
+    private static final long ONE_HOUR = 60 * 60 * 1000L;
 
     // POST: /api/auth/login  { "email": "...", "password": "..." }
     @PostMapping("/login")
-    public User login(@RequestBody Map<String, String> body, HttpServletRequest request, HttpServletResponse response) {
-        String email = body.get("email") == null ? "" : body.get("email").trim();
-        String password = body.get("password");
-        long[] f = fails.computeIfAbsent(email.toLowerCase(), k -> new long[2]);
-        if (f[1] > System.currentTimeMillis())
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Çok fazla hatalı deneme. 5 dakika sonra tekrar dene.");
-
-        User user;
-        try {
-            user = userService.login(email, password);   // şifre kontrolü service katmanında
-        } catch (RuntimeException e) {
-            if (++f[0] >= 5) { f[0] = 0; f[1] = System.currentTimeMillis() + 5 * 60 * 1000; }
-            throw e;
+    public User login(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        String email = body.get("email") == null ? "" : body.get("email").trim().toLowerCase();
+        String key = "login:" + RateLimiter.clientIp(request) + ":" + email;
+        if (limiter.blocked(key, 5, FIFTEEN_MIN)) {
+            throw new RuntimeException("Çok fazla hatalı deneme. 15 dakika sonra tekrar deneyin.");
         }
-        f[0] = 0;
-
-        request.getSession(true);
-        request.changeSessionId();   // oturum sabitleme (session fixation) saldırısına karşı
-        User.Role role = user.getRole() == null ? User.Role.STUDENT : user.getRole();
-        SecurityContext ctx = SecurityContextHolder.createEmptyContext();
-        ctx.setAuthentication(new UsernamePasswordAuthenticationToken(
-                user.getEmail(), null, List.of(new SimpleGrantedAuthority("ROLE_" + role.name()))));
-        SecurityContextHolder.setContext(ctx);
-        contextRepository.saveContext(ctx, request, response);
+        User user = userRepository.findByEmail(body.get("email")).orElse(null);
+        String password = body.get("password");
+        if (user == null || password == null || !passwordEncoder.matches(password, user.getPassword())) {
+            limiter.fail(key, FIFTEEN_MIN);
+            throw new RuntimeException("E-posta veya şifre hatalı!");
+        }
+        limiter.clear(key);
+        if (!user.isActive()) {
+            throw new RuntimeException("Bu hesap kapatılmış.");
+        }
+        // Giriş yapan kullanıcıyı sunucu tarafındaki oturuma yaz (premium kontrolleri buna güvenir)
+        HttpSession session = request.getSession(true);
+        request.changeSessionId(); // oturum sabitleme (session fixation) saldırısına karşı
+        session.setAttribute(CurrentUserService.SESSION_KEY, user.getId());
         return user;
     }
 
-    // GET: /api/auth/me (oturum açıksa kullanıcı, değilse 204)
+    // POST: /api/auth/forgot  { "email": "..." }  (Şifre sıfırlama bağlantısı iste)
+    @PostMapping("/forgot")
+    public Map<String, String> forgot(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        if (!limiter.allow("forgot:" + RateLimiter.clientIp(request), 5, ONE_HOUR)) {
+            throw new RuntimeException("Çok fazla istek gönderdiniz. Lütfen daha sonra tekrar deneyin.");
+        }
+        passwordResetService.requestReset(body.get("email"));
+        return Map.of("message", "Bu e-posta adresi kayıtlıysa şifre sıfırlama bağlantısı gönderildi.");
+    }
+
+    // POST: /api/auth/reset  { "token": "...", "password": "..." }
+    @PostMapping("/reset")
+    public Map<String, String> reset(@RequestBody Map<String, String> body, HttpServletRequest request) {
+        if (!limiter.allow("reset:" + RateLimiter.clientIp(request), 10, ONE_HOUR)) {
+            throw new RuntimeException("Çok fazla deneme. Lütfen daha sonra tekrar deneyin.");
+        }
+        passwordResetService.resetPassword(body.get("token"), body.get("password"));
+        return Map.of("message", "Şifren güncellendi. Yeni şifrenle giriş yapabilirsin.");
+    }
+
+    // GET: /api/auth/me (Oturum hâlâ geçerli mi? Güncel kullanıcı bilgisi + premium durumu)
     @GetMapping("/me")
-    public ResponseEntity<User> me() {
-        User u = currentUser.getOrNull();
-        return u == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(u);
+    public User me(HttpServletRequest request) {
+        return currentUser.find(request)
+                .orElseThrow(() -> new RuntimeException("Oturum bulunamadı."));
     }
 
     // POST: /api/auth/logout
     @PostMapping("/logout")
-    public String logout(HttpServletRequest request) {
-        HttpSession s = request.getSession(false);
-        if (s != null) s.invalidate();
-        SecurityContextHolder.clearContext();
-        return "Çıkış yapıldı.";
+    public Map<String, String> logout(HttpServletRequest request) {
+        HttpSession session = request.getSession(false);
+        if (session != null) session.invalidate();
+        return Map.of("message", "Çıkış yapıldı.");
     }
 }

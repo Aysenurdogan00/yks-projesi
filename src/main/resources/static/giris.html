@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>YKS Video</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="nav"></header>
+<main id="app">
+    <div class="auth login" id="auth"><div class="tabs"><button class="on" onclick="tab(1)">Giriş Yap</button><button onclick="tab(2)">Kayıt Ol</button></div>
+    <form onsubmit="auth(event)">
+    <label class="reg">Ad Soyad<input name="name" maxlength="50"></label>
+    <label>E-posta<input name="email" type="email" required></label>
+    <label>Şifre<input name="password" type="password" required autocomplete="current-password"></label>
+    <label class="reg">Ben bir…<select name="role"><option value="STUDENT">Öğrenciyim</option><option value="TEACHER">Öğretmenim</option></select></label>
+    <button class="btn">Devam et</button>
+    <p class="only-login" style="text-align:center;margin:14px 0 0"><a href="sifremi-unuttum.html">Şifremi unuttum</a></p></form></div>
+</main>
+<footer id="foot"><span>© YKS Video</span><a href="legal.html#satis" target="_blank">Satış Sözleşmesi</a><a href="legal.html#iade" target="_blank">İptal ve İade</a><a href="legal.html#gizlilik" target="_blank">Gizlilik / KVKK</a><a href="legal.html#iletisim" target="_blank">İletişim</a></footer>
+<div id="modal" class="modal hidden"></div>
+<div id="toast"></div>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -11,8 +11,4 @@ public interface CommentRepository extends JpaRepository<Comment, Long> {
 
     // Bir videoya yapılan tüm yorumları getirmek için
     List<Comment> findByVideoId(Long videoId);
-
-    // Silme işlemleri için
-    void deleteByVideoId(Long videoId);
-    void deleteByUserId(Long userId);
 }

@@ -65,11 +65,14 @@ public class Comment {
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content; // Yorum / Soru metni
 
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "active", "createdAt"})
+    // e-posta ve üyelik bilgisi herkese açık listelerde görünmesin
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "premiumUntil", "premium", "active"})
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
     private User user; // Yorumu yapan öğrenci/hoca
 
+    // Cevapta dönmez (premium videonun linki sızmasın), ama POST isteğinde okunur
+    @com.fasterxml.jackson.annotation.JsonProperty(access = com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY)
     @ManyToOne
     @JoinColumn(name = "video_id", nullable = false)
     private Video video; // Yorumun yapıldığı video

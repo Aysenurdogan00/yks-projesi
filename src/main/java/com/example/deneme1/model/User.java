@@ -3,6 +3,7 @@ package com.example.deneme1.model;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
+@com.fasterxml.jackson.annotation.JsonIgnoreProperties(ignoreUnknown = true)
 @Entity
 @Table(name = "users")
 public class User {
@@ -98,6 +99,22 @@ public class User {
     private Boolean active = true; // Hesap açık mı kapalı mı? (true: açık, false: kapalı)
 
     private LocalDateTime createdAt;
+
+    // Premium üyeliğin bitiş zamanı. null veya geçmişse kullanıcı premium DEĞİLDİR.
+    private LocalDateTime premiumUntil;
+
+    public LocalDateTime getPremiumUntil() {
+        return premiumUntil;
+    }
+
+    public void setPremiumUntil(LocalDateTime premiumUntil) {
+        this.premiumUntil = premiumUntil;
+    }
+
+    // JSON'da "premium": true/false olarak görünür; veri tabanında ayrı sütun değildir.
+    public boolean isPremium() {
+        return premiumUntil != null && premiumUntil.isAfter(LocalDateTime.now());
+    }
 
     @PrePersist
     protected void onCreate() {

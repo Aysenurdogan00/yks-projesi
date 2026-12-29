@@ -1,68 +1,44 @@
 package com.example.deneme1.service;
 
-import com.example.deneme1.model.Topic;
 import com.example.deneme1.model.User;
 import com.example.deneme1.model.Video;
-import com.example.deneme1.repository.CommentRepository;
-import com.example.deneme1.repository.FavoriteRepository;
-import com.example.deneme1.repository.TopicRepository;
-import com.example.deneme1.repository.UserRepository;
 import com.example.deneme1.repository.VideoRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Objects;
 
 @Service
 public class VideoService {
 
-    // Sadece YouTube bağlantılarına izin verilir
-    private static final Pattern YT = Pattern.compile(
-            "^https://(www\\.|m\\.)?(youtube\\.com/(watch\\?v=|embed/|shorts/)|youtu\\.be/)[\\w-]{11}([&?#/].*)?$");
-
     @Autowired
     private VideoRepository videoRepository;
 
-    @Autowired
-    private TopicRepository topicRepository;
-
-    @Autowired
-    private UserRepository userRepository;
-
-    @Autowired
-    private CommentRepository commentRepository;
-
-    @Autowired
-    private FavoriteRepository favoriteRepository;
-
-    // Başlık ve açıklama kuralları
-    private void validateText(Video v) {
-        if (v.getTitle() == null || v.getTitle().isBlank() || v.getTitle().length() > 150)
-            throw new RuntimeException("Başlık 1-150 karakter olmalı!");
-        if (v.getDescription() != null && v.getDescription().length() > 2000)
-            throw new RuntimeException("Açıklama en fazla 2000 karakter olabilir!");
+    // Premium videoyu izleme hakkı: premium üye, videoyu yükleyen kişi veya yönetici.
+    // Hakkı yoksa videoUrl'si BOŞ bir kopya döner (başlık/açıklama teaser olarak görünür).
+    // Orijinal nesneye dokunulmaz, böylece yanlışlıkla veri tabanına yazılmaz.
+    public Video protect(Video v, User viewer) {
+        if (v == null || !v.isPremium()) return v;
+        boolean allowed = viewer != null && (viewer.isPremium()
+                || viewer.getRole() == User.Role.ADMIN
+                || (v.getUploader() != null && Objects.equals(v.getUploader().getId(), viewer.getId())));
+        if (allowed) return v;
+        Video locked = new Video(v.getId(), v.getTitle(), v.getDescription(), null,
+                v.getUploader(), v.getTopic(), v.getCreatedAt());
+        locked.setPremium(true);
+        return locked;
     }
 
-    private Topic findTopic(Long topicId) {
-        return topicRepository.findById(topicId)
-                .orElseThrow(() -> new RuntimeException("Konu bulunamadı! Konu olmadan video eklenemez."));
+    public List<Video> protect(List<Video> list, User viewer) {
+        return list.stream().map(v -> protect(v, viewer)).toList();
     }
 
-    // Video yükleme: konu ve yükleyen kullanıcı ID ile alınır, burada bulunup videoya bağlanır
-    public Video uploadVideo(Video video, Long topicId, Long uploaderId) {
-        validateText(video);
-        if (video.getVideoUrl() == null || !YT.matcher(video.getVideoUrl().trim()).matches())
-            throw new RuntimeException("Sadece YouTube bağlantısı eklenebilir!");
-        Topic topic = findTopic(topicId);
-        User uploader = userRepository.findById(uploaderId)
-                .orElseThrow(() -> new RuntimeException("Kullanıcı bulunamadı!"));
+    public Video getById(Long id) {
+        return videoRepository.findById(id).orElseThrow(() -> new RuntimeException("Video bulunamadı!"));
+    }
 
-        video.setId(null);
-        video.setVideoUrl(video.getVideoUrl().trim());
-        video.setTopic(topic);          // ilişki 1: video -> konu
-        video.setUploader(uploader);    // ilişki 2: video -> yükleyen kullanıcı
+    public Video uploadVideo(Video video) {
         return videoRepository.save(video);
     }
 
@@ -78,27 +54,22 @@ public class VideoService {
         return videoRepository.findByUploaderId(uploaderId);
     }
 
-    public Video getVideo(Long id) {
-        return videoRepository.findById(id).orElseThrow(() -> new RuntimeException("Video bulunamadı!"));
-    }
+    // Video Güncelleme (Başlık, açıklama veya konu değiştirme)
+    public Video updateVideo(Long id, Video updatedVideo) {
+        Video video = videoRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Video bulunamadı!"));
 
-    // Video güncelleme: başlık, açıklama ve (istenirse) yeni konunun ID'si
-    public Video updateVideo(Long id, Video updatedVideo, Long topicId) {
-        Video video = getVideo(id);
-        validateText(updatedVideo);
         video.setTitle(updatedVideo.getTitle());
         video.setDescription(updatedVideo.getDescription());
-        if (topicId != null) {
-            video.setTopic(findTopic(topicId));
+        if (updatedVideo.getTopic() != null) {
+            video.setTopic(updatedVideo.getTopic());
         }
+
         return videoRepository.save(video);
     }
 
-    // Video silme: önce yorumlar, sonra favoriler, en son video
-    @Transactional
+    // Video Silme
     public void deleteVideo(Long id) {
-        commentRepository.deleteByVideoId(id);
-        favoriteRepository.deleteByVideoId(id);
         videoRepository.deleteById(id);
     }
 }

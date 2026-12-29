@@ -53,7 +53,8 @@ public class Favorite {
         this.createdAt = createdAt;
     }
 
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "active", "createdAt"})
+    // e-posta ve üyelik bilgisi herkese açık listelerde görünmesin
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "premiumUntil", "premium", "active"})
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
     private User user; // Favoriye ekleyen öğrenci

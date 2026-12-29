@@ -90,7 +90,8 @@ public class Video {
     @Column(nullable = false)
     private String videoUrl; // Yüklenen videonun bağlantısı veya dosya yolu
 
-    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "active", "createdAt"})
+    // e-posta ve üyelik bilgisi herkese açık listelerde görünmesin
+    @com.fasterxml.jackson.annotation.JsonIgnoreProperties({"email", "premiumUntil", "premium", "active"})
     @ManyToOne
     @JoinColumn(name = "user_id", nullable = false)
     private User uploader; // Videoyu yükleyen kullanıcı (Öğrenci veya Hoca)
@@ -100,6 +101,18 @@ public class Video {
     private Topic topic; // Videonun ait olduğu konu
 
     private LocalDateTime createdAt;
+
+    // true ise video sadece premium üyelere (ve yükleyen kişiye / yöneticiye) açıktır
+    @Column(nullable = false)
+    private boolean premium = false;
+
+    public boolean isPremium() {
+        return premium;
+    }
+
+    public void setPremium(boolean premium) {
+        this.premium = premium;
+    }
 
     @PrePersist
     protected void onCreate() {

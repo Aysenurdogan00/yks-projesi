@@ -1,6 +1,5 @@
 package com.example.deneme1.controller;
 
-import com.example.deneme1.config.CurrentUser;
 import com.example.deneme1.model.Comment;
 import com.example.deneme1.service.CommentService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,25 +15,18 @@ public class CommentController {
     private CommentService commentService;
 
     @Autowired
-    private CurrentUser currentUser;
+    private com.example.deneme1.service.CurrentUserService currentUser;
 
-    // POST: /api/comments/video/{videoId} (Video ID'si adresten, yorum yazan kullanıcı oturumdan alınır)
-    @PostMapping("/video/{videoId}")
-    public Comment addComment(@PathVariable Long videoId, @RequestBody Comment comment) {
-        return commentService.addComment(comment, videoId, currentUser.get().getId());
+    // POST: /api/comments (Yorum yapma)
+    @PostMapping
+    public Comment addComment(@RequestBody Comment comment, jakarta.servlet.http.HttpServletRequest request) {
+        comment.setUser(currentUser.require(request)); // başkası adına yorum yazılamaz
+        return commentService.addComment(comment);
     }
 
-    // GET: /api/comments/video/{videoId}
+    // GET: /api/comments/video/{videoId} (Videodaki tüm yorumlar)
     @GetMapping("/video/{videoId}")
     public List<Comment> getCommentsByVideo(@PathVariable Long videoId) {
         return commentService.getCommentsByVideo(videoId);
-    }
-
-    // DELETE: /api/comments/{id} (Sadece yorum sahibi veya admin)
-    @DeleteMapping("/{id}")
-    public String deleteComment(@PathVariable Long id) {
-        currentUser.requireSelfOrAdmin(commentService.getComment(id).getUser().getId());
-        commentService.deleteComment(id);
-        return "Yorum silindi.";
     }
 }

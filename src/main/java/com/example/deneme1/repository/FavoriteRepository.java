@@ -14,9 +14,4 @@ public interface FavoriteRepository extends JpaRepository<Favorite, Long> {
 
     // Öğrenci bu videoyu daha önce favoriye eklemiş mi kontrolü
     boolean existsByUserIdAndVideoId(Long userId, Long videoId);
-
-    // Silme işlemleri için
-    void deleteByVideoId(Long videoId);
-    void deleteByUserId(Long userId);
-    void deleteByUserIdAndVideoId(Long userId, Long videoId);
 }

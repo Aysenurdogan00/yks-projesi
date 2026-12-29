@@ -1,12 +1,5 @@
 package com.example.deneme1.service;
 
-import com.example.deneme1.repository.LiveLessonRepository;
-import com.example.deneme1.model.Video;
-import com.example.deneme1.service.VideoService;
-import com.example.deneme1.repository.FavoriteRepository;
-import com.example.deneme1.repository.CommentRepository;
-import com.example.deneme1.repository.VideoRepository;
-import org.springframework.transaction.annotation.Transactional;
 import com.example.deneme1.model.User;
 import com.example.deneme1.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,21 +12,6 @@ import java.util.List;
 public class UserService {
 
     @Autowired
-    private LiveLessonRepository liveLessonRepository;
-
-    @Autowired
-    private VideoRepository videoRepository;
-
-    @Autowired
-    private VideoService videoService;
-
-    @Autowired
-    private CommentRepository commentRepository;
-
-    @Autowired
-    private FavoriteRepository favoriteRepository;
-
-    @Autowired
     private UserRepository userRepository;
 
     @Autowired
@@ -44,7 +22,14 @@ public class UserService {
         if (userRepository.existsByEmail(user.getEmail())) {
             throw new RuntimeException("Bu email adresi zaten kullanımda!");
         }
+        if (user.getPassword() == null || user.getPassword().length() < 6) {
+            throw new RuntimeException("Şifre en az 6 karakter olmalı.");
+        }
         user.setPassword(passwordEncoder.encode(user.getPassword()));
+        user.setPremiumUntil(null); // premium sadece ödeme ile açılır
+        // Kendi kendine kayıtta sadece öğrenci/öğretmen olunabilir; ADMIN yetkisi veri tabanından verilir
+        if (user.getRole() != User.Role.TEACHER) user.setRole(User.Role.STUDENT);
+        user.setActive(true);
         return userRepository.save(user);
     }
 
@@ -97,31 +82,7 @@ public class UserService {
     }
 
     // Admin tarafından kullanıcıyı veri tabanından tamamen silme
-    @Transactional
     public void deleteUserByAdmin(Long id) {
-        for (Video v : videoRepository.findByUploaderId(id)) {
-            videoService.deleteVideo(v.getId());
-        }
-        liveLessonRepository.deleteByHostId(id);
-        commentRepository.deleteByUserId(id);
-        favoriteRepository.deleteByUserId(id);
         userRepository.deleteById(id);
-    }
-
-    // Giriş kontrolü: e-posta ve şifre doğruysa kullanıcıyı döner
-    public User login(String email, String password) {
-        User user = userRepository.findByEmail(email == null ? "" : email.trim()).orElse(null);
-        if (user == null || password == null || !passwordEncoder.matches(password, user.getPassword())) {
-            throw new RuntimeException("E-posta veya şifre hatalı!");
-        }
-        if (!user.isActive()) {
-            throw new RuntimeException("Bu hesap kapatılmış.");
-        }
-        return user;
-    }
-
-    // Oturumdaki kullanıcıyı e-postayla bulur (yoksa veya hesap kapalıysa null)
-    public User findActiveByEmail(String email) {
-        return userRepository.findByEmail(email).filter(User::isActive).orElse(null);
     }
 }

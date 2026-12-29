@@ -9,6 +9,11 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
 
+    // Aynı anda iki iptal isteği gelirse iade iki kez yapılmasın
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select u from User u where u.id = :id")
+    Optional<User> findForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
     // Email adresine göre kullanıcı aramak için (Giriş işlemleri için gerekli)
     Optional<User> findByEmail(String email);
 
