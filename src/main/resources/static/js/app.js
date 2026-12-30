@@ -290,22 +290,13 @@ async function canliSayfasi() {
     <h3>${d.premium ? '⭐ ' : ''}${esc(d.baslik)}</h3>
     <p class="meta">${durumAdi[d.durum]} · ${esc(d.ogretmen)} · ${new Date(d.baslangicZamani).toLocaleString('tr-TR', {dateStyle: 'medium', timeStyle: 'short'})} · ${d.sureDakika} dk</p>
     <p>${esc(d.aciklama)}</p>
-    ${d.baglanti && d.durum !== 'BITTI' ? `<button class="btn" onclick="dersAc('${esc(d.baglanti)}')">Derse katıl</button>`
+    ${d.baglanti && d.durum !== 'BITTI' ? `<button class="btn" onclick="location.href='canli-oda.html?id=${d.id}'">Derse katıl</button>`
         : d.durum === 'BITTI' ? '' : !me ? '<a href="giris.html">Katılmak için giriş yap</a>'
         : d.premium && !me.premium ? '<a href="premium.html">Premium’a geç</a>' : '<span class="meta">Ders başlayınca katılabilirsin.</span>'}
     ${d.yonetebilir ? `${d.durum === 'PLANLANDI' ? ` <button class="btn" onclick="dersIslem(${d.id},'/baslat')">Başlat</button>` : ''}${d.durum === 'YAYINDA' ? ` <button class="btn ghost" onclick="dersIslem(${d.id},'/bitir')">Bitir</button>` : ''} <button class="btn danger" onclick="confirm('Ders silinsin mi?') && dersIslem(${d.id},'','DELETE')">Sil</button>` : ''}
     </div>`).join('') || '<div class="empty">Henüz canlı ders yok.</div>'}${form}`;
 }
 const dersIslem = (id, yol, metot = 'POST') => go(async () => { await api('/canli-dersler/' + id + yol, metot); await canliSayfasi() });
-// Kamera ve mikrofon tarayıcıda yalnızca HTTPS (veya localhost) üzerinde açılır
-const dersAc = adres => {
-    if (!window.isSecureContext) return toast('Kamera için site HTTPS ile açılmalı', true);
-    $('#modal').className = 'modal';
-    $('#modal').onclick = null;
-    $('#modal').innerHTML = `<div class="sheet"><button class="x" onclick="dersKapat()">✕</button>
-    <iframe src="${esc(adres)}" allow="camera; microphone; display-capture; autoplay; fullscreen" style="width:100%;height:75vh;border:0"></iframe></div>`;
-};
-const dersKapat = () => { $('#modal').innerHTML = ''; closeM() };
 const dersEkle = e => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
